@@ -35,7 +35,7 @@ def train(conf):
     device = accelerator.device
     transform = v2.Compose([v2.CenterCrop(conf.data.image_size)])
 
-    dataloader = MRI_Slices(conf, transform)
+    dataloader = MRI_Slices(conf)
 
     model = DDPMpp(conf)
     model = accelerator.prepare(model)  # needs to be called individually for FSDP
@@ -79,11 +79,13 @@ def train(conf):
             ):  # check if early stopping
                 model.eval()
                 with torch.no_grad():
-                    dataloader_val_h, dataloader_val_l = MRI_Slices_val(conf, transform)
+                    dataloader_val_h, dataloader_val_l = MRI_Slices_val(conf)
                     loss_h, loss_l = [], []
                     for samples_h, samples_l in zip(dataloader_val_h, dataloader_val_l):
                         samples_h = samples_h.to(device)
                         samples_l = samples_l.to(device)
+                        samples_h = transform(samples_h)
+                        samples_l = transform(samples_l)
 
                         # healthy samples
                         k_value = random.sample(conf.training.k, 1)
@@ -179,6 +181,7 @@ def train(conf):
             logging.info(f"Starting epoch {num_epochs}")
             scheduler.step(num_epochs)
 
+        images = transform(images)
         k_value = random.sample(conf.training.k, 1)
         Ms_generator = gen_mask(k_value, conf.training.n, conf.data.image_size)
         Ms = next(Ms_generator)
@@ -231,6 +234,8 @@ def train(conf):
                 f"{project_path}/checkpoints/{conf.training.run_name}/checkpoint_{save_step}"
             )
 
+            images = (images * 255).type(torch.uint8)
+            output = (output * 255).type(torch.uint8)
             up_images = wandb.Image(
                 upload_images(images[0 : conf.training.num_up], mode="L")
             )

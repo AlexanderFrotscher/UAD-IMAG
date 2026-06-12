@@ -29,7 +29,7 @@ def train(conf):
     accelerator = Accelerator()
     device = accelerator.device
     transform = v2.Compose([v2.CenterCrop(conf.data.image_size)])
-    dataloader = MRI_Slices(conf, transform)
+    dataloader = MRI_Slices(conf)
     model = ReverseDist(conf).to(device)
     model = accelerator.prepare(model)
     model.train()
@@ -67,11 +67,13 @@ def train(conf):
             ):  # check if early stopping
                 model.eval()
                 with torch.no_grad():
-                    dataloader_val_h, dataloader_val_l = MRI_Slices_val(conf, transform)
+                    dataloader_val_h, dataloader_val_l = MRI_Slices_val(conf)
                     loss_h, loss_l = [], []
                     for samples_h, samples_l in zip(dataloader_val_h, dataloader_val_l):
                         samples_h = samples_h.to(device)
                         samples_l = samples_l.to(device)
+                        samples_h = transform(samples_h)
+                        samples_l = transform(samples_l)
 
                         # healthy samples
                         feat_h, rec_h = model(samples_h)
@@ -91,7 +93,7 @@ def train(conf):
                     % (step, loss_h.item(), loss_l.item())
                 )
                 wandb.log(
-                   {"Cosine-Val-H": loss_h.item(), "Cosine-Val-L": loss_l.item()},
+                    {"Cosine-Val-H": loss_h.item(), "Cosine-Val-L": loss_l.item()},
                    step=step,
                 )
 
@@ -113,6 +115,7 @@ def train(conf):
             num_epochs += 1
             logging.info(f"Starting epoch {num_epochs}")
 
+        images = transform(images)
         features, rec = model(images)
         loss = loss_fucntion(features, rec)
 

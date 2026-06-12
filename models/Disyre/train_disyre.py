@@ -127,13 +127,15 @@ def train(conf):
                 sde,
                 model,
                 anom_image[0 : conf.sampling.num_up].detach(),
-                conf.sampling.n_steps_each,
+                conf.sampling.steps,
                 device,
             )
             model.train()
             ema.restore(model.parameters())
+            x_0 = (x_0 + 1) / 2
+            x_0 = (x_0 * 255).type(torch.uint8)
 
-            up_images = wandb.Image(upload_images(image[0:conf.sampling.num_up],mode='L'))
+            up_images = wandb.Image(upload_images((((image[0:conf.sampling.num_up] + 1)/2)*255).type(torch.uint8),mode='L'))
             wandb.log({"Images": up_images})
 
             up_recon = wandb.Image(upload_images(x_0,mode='L'))

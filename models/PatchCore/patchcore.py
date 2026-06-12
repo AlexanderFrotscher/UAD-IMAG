@@ -8,6 +8,7 @@ import torch.utils
 import torch.utils.data
 import torchvision
 import torchvision.models as tv_models
+from torchvision.transforms import v2
 import tqdm
 from coreset_sampler import ApproximateGreedyCoresetSampler
 from feature_merger import Aggregator, Preprocessing
@@ -40,6 +41,7 @@ class PatchCore(torch.nn.Module):
         self.forward_modules = torch.nn.ModuleDict({})
         self.backbone = config.model.backbone
         self.normalize = config.model.normalize
+        self.transform = v2.Compose([v2.CenterCrop(config.data.image_size)])
 
         if self.backbone not in self.backbones:
             raise KeyError(
@@ -146,8 +148,9 @@ class PatchCore(torch.nn.Module):
         _ = self.forward_modules.eval()
 
         def _image_to_features(input_image):
+
             with torch.no_grad():
-                # input_image = input_image[None].to(torch.float)
+                input_image = self.transform(input_image)
                 return self(input_image)
 
         features = []

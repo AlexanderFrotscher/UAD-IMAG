@@ -7,7 +7,6 @@ from pathlib import Path
 import torch
 from accelerate import Accelerator
 from patchcore import PatchCore
-from torchvision.transforms import v2
 
 from conf import PatchCore_config as config
 from utils.dataloaders import MRI_Slices
@@ -21,14 +20,13 @@ def main():
     torch.manual_seed(conf.seed)
     make_dicts(project_path, conf.training.run_name)
     accelerator = Accelerator()
-    transform = v2.Compose([v2.CenterCrop(conf.data.image_size)])
-    dataloader = MRI_Slices(conf, transform)
+    dataloader = MRI_Slices(conf)
     model = PatchCore(conf)
     model, dataloader = accelerator.prepare(model, dataloader)
     model.eval()
 
     with torch.no_grad():
-        model.fit(dataloader, conf.model.index_file)
+        model.fit(dataloader, "")
 
 
 if __name__ == "__main__":

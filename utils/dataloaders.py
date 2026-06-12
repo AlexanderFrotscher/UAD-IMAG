@@ -1,7 +1,7 @@
 __author__ = "Alexander Frotscher"
 __email__ = "alexander.frotscher@student.uni-tuebingen.de"
 
-import pickle
+import blosc2
 from pathlib import Path
 from typing import Callable, Optional, Union
 
@@ -27,16 +27,20 @@ class LMDBDataset(Dataset):
     """
 
     def __init__(
-        self, directory: Union[str, Path], transform: Optional[Callable] = None
+        self, directory: Union[str, Path], workers: int
     ):
         self.directory = directory
-        self.transform = transform
+        self.workers = workers
+        self.shape = (1, 240, 240)
+        self.dparams = {
+            'nthreads': 1
+        }
         env = lmdb.open(
             self.directory,
-            max_readers=1,
+            max_readers=self.workers,
             readonly=True,
             lock=False,
-            readahead=False,
+            readahead=True,
             meminit=False,
         )
         with env.begin(write=False) as txn:
@@ -46,10 +50,10 @@ class LMDBDataset(Dataset):
     def open_lmdb(self):
         self.env = lmdb.open(
             self.directory,
-            max_readers=1,
+            max_readers=self.workers,
             readonly=True,
             lock=False,
-            readahead=False,
+            readahead=True,
             meminit=False,
         )
         self.txn = self.env.begin(write=False)
@@ -62,12 +66,9 @@ class LMDBDataset(Dataset):
             self.open_lmdb()
 
         byteflow = self.txn.get(f"{index:08}".encode("ascii"))
-        unpacked = pickle.loads(byteflow)
-        tensor = torch.from_numpy(unpacked).float()
-        if tensor.dim() <= 2:
-            tensor = tensor[None]
-        if self.transform is not None:
-            tensor = self.transform(tensor)
+        arr = np.empty(self.shape, dtype=np.float32)
+        blosc2.decompress2(byteflow, dst=arr, kwargs=self.dparams)
+        tensor = torch.from_numpy(arr)
         return tensor
 
 
@@ -120,12 +121,13 @@ class MRIDataVolume(Dataset):
         return img, mask
 
 
-def MRI_Slices(conf, my_transforms: Optional[Callable] = None):
-    dataset = LMDBDataset(conf.data.dataset, my_transforms)
+def MRI_Slices(conf):
+    dataset = LMDBDataset(conf.data.dataset, conf.data.workers)
     dataloader = DataLoader(
         dataset,
         batch_size=conf.data.batch_size,
         num_workers=conf.data.workers,
+        persistent_workers=True,
         shuffle=True,
     )
     return dataloader
@@ -145,14 +147,14 @@ def MRI_Volume(conf, my_transforms: Optional[Callable] = None):
     return dataloader
 
 
-def MRI_Slices_val(conf, my_transforms: Optional[Callable] = None):
-    dataset_h = LMDBDataset(conf.data.valset_healthy, my_transforms)
+def MRI_Slices_val(conf):
+    dataset_h = LMDBDataset(conf.data.valset_healthy, conf.data.workers)
     dataloader_h = DataLoader(
         dataset_h,
         batch_size=conf.data.batch_size,
         num_workers=conf.data.workers,
     )
-    dataset_l = LMDBDataset(conf.data.valset_lesion, my_transforms)
+    dataset_l = LMDBDataset(conf.data.valset_lesion, conf.data.workers)
     dataloader_l = DataLoader(
         dataset_l,
         batch_size=conf.data.batch_size,

@@ -21,6 +21,7 @@ def get_config():
     assert eval.data_is_healthy
   eval.slice = False
   eval.distribution = False
+  eval.save = False
 
 
   config.accelerator = accelerator = ml_collections.ConfigDict()

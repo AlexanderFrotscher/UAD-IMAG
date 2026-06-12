@@ -43,7 +43,7 @@ def train(conf):
 
     ema = ExponentialMovingAverage(model.parameters(), decay=conf.model.ema_rate)
     accelerator.register_for_checkpointing(ema)
-    start_step = 0
+    start_step = 1
 
     if conf.accelerator.train_continue:
         accelerator.load_state(
@@ -61,7 +61,7 @@ def train(conf):
 
     train_iter = iter(dataloader)
     end_step = start_step + conf.training.n_iters
-    num_epochs = 0
+    num_epochs = 1
 
     for step in tqdm(range(start_step, end_step), position=0):
         try:
@@ -161,6 +161,11 @@ def train(conf):
             accelerator.save_state(
                 f"{project_path}/checkpoints/{conf.training.run_name}/checkpoint_{save_step}"
             )
+
+            images = (images + 3) / 6
+            images = (images * 255).type(torch.uint8)
+            rec = (rec + 3) / 6
+            rec = (rec * 255).type(torch.uint8)
 
             up_images = wandb.Image(
                 upload_images(images[0 : conf.training.num_up], mode="L")

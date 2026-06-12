@@ -3,9 +3,9 @@ __email__ = "alexander.frotscher@student.uni-tuebingen.de"
 
 import argparse
 import os
-import pickle
 
 import lmdb
+import blosc2
 import nibabel as nib
 import numpy as np
 import pandas as pd
@@ -24,10 +24,11 @@ def split_and_save(args):
     )
     df = pd.read_csv(args.data_set)
     pbar = tqdm(df["Path"])
-    map_size = 70000000 * len(pbar)  #  71424196 * len(pbar)
+    map_size = 5000000 * len(pbar)  #  71424196 * len(pbar)
+    blosc2.set_nthreads(1)
     env = lmdb.open(
         str(
-            f"{args.path}\\slices"
+            f"{args.path}/slices_T2w"
         ),
         map_size=map_size,
     )
@@ -35,16 +36,17 @@ def split_and_save(args):
         num = 0
         for subject in pbar:
             my_slices = []
-            img = np.asarray(nib.load(subject).dataobj, dtype=float)
+            img = np.asarray(nib.load(subject).dataobj, dtype=int)
             img = normalize_image(img)
+            img = img.astype(np.float32)
             for i in range(img.shape[2]):
                 my_slice = img[:, :, i]
                 if np.any(my_slice):
-                    my_slices.append(my_slice)
+                    my_slices.append(np.ascontiguousarray(my_slice[None]))
             for data in my_slices:
                 key = f"{num:08}"
                 num += 1
-                txn.put(key.encode("ascii"), pickle.dumps(data))
+                txn.put(key.encode("ascii"), blosc2.compress(data.tobytes(),clevel=8,typesize=4,codec=blosc2.Codec.ZSTD))
     env.close()
 
 

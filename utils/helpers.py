@@ -15,7 +15,8 @@ from scipy.ndimage import median_filter
 from torchvision import transforms
 from tqdm import tqdm
 
-from utils.metrics import dice, fpr
+from utils.metrics import dice, betti0_error
+from utils.metrics_surface import my_hd_calc
 
 
 def show_slices(slices):
@@ -153,41 +154,36 @@ def gmean(input_x, dim, keepdim=False):
     return torch.exp(torch.mean(log_x, dim=dim, keepdim=keepdim))
 
 
-def calc_dice_scores(conf, my_volume, my_labels):
+def find_best_dice(conf, my_volume, my_labels):
     thresholds = [
         round(x, 7)
         for x in np.arange(conf.eval.thr_start, conf.eval.thr_end, conf.eval.thr_step)
     ]
-    dice_scores = {}
-    subject_scores = {}
-    my_call = functools.partial(calc_indiv_dice, my_volume, my_labels)
+    mean_scores = []
+    my_call = functools.partial(calc_dice, my_volume, my_labels)
     with mp.Pool(processes=conf.data.workers) as p:
         for i, result in enumerate(p.map(my_call, thresholds)):
-            dice_scores[f"{thresholds[i]}"] = result[0]
-            subject_scores[f"{thresholds[i]}"] = result[1]
-    return dice_scores, subject_scores
+            mean_scores.append(result)
+    mean_scores = np.asanyarray(mean_scores)
+    return thresholds[mean_scores.argmax()].item()
 
 
-def calc_indiv_dice(volume, labels, thr):
+def calc_dice(volume, labels, thr):
     segmentation = np.where(volume > thr, 1.0, 0.0)
-    dices = np.asarray([float(x) for x in dice(segmentation, labels)])
-    dice_score = np.mean(dices)  # mean over all subjects
-    return dice_score, dices
+    dice_score = dice(segmentation, labels)
+    mean_dice = np.mean(dice_score).item()
+    return mean_dice
 
 
-def calc_fpr(volume, labels, thr):
+def calc_metrics(volume, labels, thr):
     segmentation = np.where(volume > thr, 1.0, 0.0)
-    my_fpr = fpr(segmentation, labels)
-    my_fpr = round(my_fpr, 5)
-    return my_fpr
-
-
-def calc_fpr_dist(volumes, labels, thr):
-    fprs = []
-    for volume, label in zip(volumes, labels):
-        volume = np.where(volume > thr, 1.0, 0.0)
-        fprs.append(round(fpr(volume, label), 5))
-    return fprs
+    dice_score = dice(segmentation, labels)
+    mean_dice = np.mean(dice_score).item()
+    betti = betti0_error(segmentation, labels)
+    mean_betti = np.mean(betti).item()
+    hd95 = my_hd_calc(segmentation, labels)
+    mean_hd95 = np.mean(hd95).item()
+    return mean_dice, dice_score.tolist(), mean_betti, betti.tolist(), mean_hd95, hd95.tolist()
 
 
 def pyramid_noise_like(n, channels, image_size, discount, device):
